@@ -486,23 +486,23 @@ export default function CoachingReportDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col p-0 gap-0">
-          <DialogHeader className="px-6 py-4 border-b border-border flex-shrink-0">
-            <DialogTitle className="flex items-center gap-2">
+        <DialogContent className="max-w-3xl w-[calc(100vw-1rem)] sm:w-full max-h-[92dvh] flex flex-col p-0 gap-0">
+          <DialogHeader className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border flex-shrink-0">
+            <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
               <Printer className="w-4 h-4 text-primary" />
               코칭 실습 기록부 미리보기
             </DialogTitle>
           </DialogHeader>
 
           {/* Preview area */}
-          <div className="flex-1 overflow-y-auto bg-[#e5e7eb] p-4">
-            <div className="shadow-xl mx-auto" style={{ maxWidth: "794px" }}>
+          <div className="flex-1 overflow-auto bg-[#e5e7eb] p-2 sm:p-4">
+            <div className="shadow-xl mx-auto min-w-[640px] sm:min-w-0" style={{ maxWidth: "794px" }}>
               <ReportContent logs={logs} user={user} summary={summary} />
             </div>
           </div>
 
           {/* Footer actions */}
-          <div className="px-6 py-4 border-t border-border flex items-center justify-between flex-shrink-0 bg-background">
+          <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-border flex items-center justify-between flex-shrink-0 bg-background">
             <p className="text-xs text-muted-foreground hidden sm:block">
               인쇄 대화상자에서 <strong>PDF로 저장</strong>을 선택하세요
             </p>

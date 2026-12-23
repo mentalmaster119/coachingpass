@@ -1,4 +1,4 @@
-const CACHE_NAME = "coachpass-v15";
+const CACHE_NAME = "coachpass-v16";
 const urlsToCache = ["/", "/icon/icon-192.png", "/icon/icon-512.png", "/offline.html"];
 
 // Install event - cache core assets and skip waiting

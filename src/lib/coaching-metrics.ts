@@ -33,3 +33,53 @@ export function convertMinutesInputToHours(minutesInput: number): number {
   if (Number.isNaN(minutesInput) || minutesInput <= 0) return 0.5;
   return Math.max(0.5, Math.round((minutesInput / 60) * 10) / 10);
 }
+
+export type CoachingSessionLike = {
+  coachingType: "individual" | "group" | "team" | "buddy" | "mentor" | "sv";
+  approvalStatus: "draft" | "pending" | "approved" | "rejected";
+  durationMinutes: number;
+  ncpClientCategory?: "athlete" | "general";
+};
+
+/**
+ * Summarize coaching sessions per session count (건당) and hours, excluding drafts from totalCount.
+ */
+export function summarizeCoachingSessions(logs: CoachingSessionLike[]) {
+  const submittedLogs = logs.filter((l) => l.approvalStatus !== "draft");
+  const approvedLogs = logs.filter((l) => l.approvalStatus === "approved");
+
+  const approvedHours = approvedLogs.reduce((sum, l) => sum + l.durationMinutes, 0) / 60;
+  const individualLogs = approvedLogs.filter((l) => l.coachingType === "individual");
+  const groupLogs = approvedLogs.filter((l) => l.coachingType === "group");
+
+  return {
+    totalCount: submittedLogs.length,
+    approvedSessionCount: approvedLogs.length,
+    pendingCount: logs.filter((l) => l.approvalStatus === "pending").length,
+    rejectedCount: logs.filter((l) => l.approvalStatus === "rejected").length,
+    draftCount: logs.filter((l) => l.approvalStatus === "draft").length,
+    individualCount: individualLogs.length,
+    groupCount: groupLogs.length,
+    athleteClientCount: approvedLogs.filter((l) => l.ncpClientCategory === "athlete").length,
+    approvedHours,
+  };
+}
+
+export function evaluateCompletionStatus(params: {
+  approvedSessionCount: number;
+  attendanceRate: number;
+  athleteClientCount: number;
+}) {
+  const attendanceMet = params.attendanceRate >= 80;
+  const completionCoachingMet = params.approvedSessionCount >= 15;
+  const certCoachingMet = params.approvedSessionCount >= 20;
+  const athleteMet = params.athleteClientCount >= 8;
+
+  return {
+    attendanceMet,
+    isCompletionMet: attendanceMet && completionCoachingMet,
+    isCertCoachingMet: certCoachingMet && athleteMet,
+    remainingForCompletion: Math.max(0, 15 - params.approvedSessionCount),
+    remainingForCert: Math.max(0, 20 - params.approvedSessionCount),
+  };
+}
