@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { motion } from "motion/react";
+import { toast } from "sonner";
 import { Plus, MessageSquare, CheckCircle, AlertCircle, Clock, Star } from "lucide-react";
 import { api } from "@/convex/_generated/api.js";
+import type { Doc } from "@/convex/_generated/dataModel.d.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs.tsx";
@@ -15,6 +17,7 @@ import {
   EmptyDescription,
   EmptyContent,
 } from "@/components/ui/empty.tsx";
+import DraftQuickBanner from "@/components/common/draft-quick-banner.tsx";
 import MentorCoachingForm from "./_components/mentor-coaching-form.tsx";
 import MentorLogCard from "./_components/mentor-log-card.tsx";
 
@@ -49,11 +52,25 @@ function StatCard({
 
 export default function MentorCoachingPage() {
   const [addOpen, setAddOpen] = useState(false);
+  const [editingDraft, setEditingDraft] = useState<
+    (Doc<"mentorCoachingLogs"> & { evidenceUrl?: string | null }) | undefined
+  >(undefined);
   const [activeTab, setActiveTab] = useState("all");
   const logs = useQuery(api.mentorCoaching.getMyLogs);
   const summary = useQuery(api.mentorCoaching.getMySummary);
+  const removeLog = useMutation(api.mentorCoaching.remove);
 
-  const draftCount = logs?.filter((log) => log.approvalStatus === "draft").length ?? 0;
+  const draftLogs = logs?.filter((log) => log.approvalStatus === "draft") ?? [];
+  const draftCount = draftLogs.length;
+
+  const handleDeleteDraft = async (id: string) => {
+    try {
+      await removeLog({ logId: id as Doc<"mentorCoachingLogs">["_id"] });
+      toast.success("임시저장 파일이 삭제되었습니다.");
+    } catch {
+      toast.error("임시저장 삭제 중 오류가 발생했습니다.");
+    }
+  };
 
   const filteredLogs =
     logs?.filter((log) => {
@@ -82,12 +99,36 @@ export default function MentorCoachingPage() {
           </p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-center">
-          <Button onClick={() => setAddOpen(true)}>
+          <Button
+            onClick={() => {
+              setEditingDraft(undefined);
+              setAddOpen(true);
+            }}
+          >
             <Plus className="w-4 h-4 mr-2" />
             기록 추가
           </Button>
         </div>
       </motion.div>
+
+      <DraftQuickBanner
+        items={draftLogs.map((draft) => ({
+          id: draft._id,
+          title: draft.topic || "(코칭 주제 미입력 — 임시저장 일지)",
+          subtitle: draft.coachName ? `멘토코치: ${draft.coachName}` : "멘토코치 미입력",
+          meta: `세션 날짜: ${draft.sessionDate || "미지정"}`,
+        }))}
+        activeTab={activeTab}
+        onViewDraftTab={() => setActiveTab("draft")}
+        onResume={(id) => {
+          const target = draftLogs.find((d) => d._id === id);
+          if (target) {
+            setEditingDraft(target);
+            setAddOpen(true);
+          }
+        }}
+        onDelete={handleDeleteDraft}
+      />
 
       {/* Stats */}
       <motion.div
@@ -209,7 +250,14 @@ export default function MentorCoachingPage() {
         </Tabs>
       </motion.div>
 
-      <MentorCoachingForm open={addOpen} onOpenChange={setAddOpen} />
+      <MentorCoachingForm
+        open={addOpen}
+        onOpenChange={(open) => {
+          setAddOpen(open);
+          if (!open) setEditingDraft(undefined);
+        }}
+        editLog={editingDraft}
+      />
     </div>
   );
 }

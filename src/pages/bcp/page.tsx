@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { motion } from "motion/react";
+import { toast } from "sonner";
 import { Plus, Users, CheckCircle, AlertCircle, Clock, Award } from "lucide-react";
 import { api } from "@/convex/_generated/api.js";
+import type { Doc } from "@/convex/_generated/dataModel.d.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs.tsx";
@@ -15,6 +17,7 @@ import {
   EmptyDescription,
   EmptyContent,
 } from "@/components/ui/empty.tsx";
+import DraftQuickBanner from "@/components/common/draft-quick-banner.tsx";
 import BcpForm from "./_components/bcp-form.tsx";
 import BcpLogCard from "./_components/bcp-log-card.tsx";
 
@@ -49,12 +52,26 @@ function StatCard({
 
 export default function BcpPage() {
   const [addOpen, setAddOpen] = useState(false);
+  const [editingDraft, setEditingDraft] = useState<
+    (Doc<"bcpLogs"> & { buddy1Name: string; buddy2Name: string | null; evidenceUrl?: string | null }) | undefined
+  >(undefined);
   const [activeTab, setActiveTab] = useState("all");
 
   const logs = useQuery(api.bcp.getMyLogs);
   const summary = useQuery(api.bcp.getMySummary);
+  const removeLog = useMutation(api.bcp.remove);
 
-  const draftBcpCount = logs?.filter((log) => log.approvalStatus === "draft").length ?? 0;
+  const draftLogs = logs?.filter((log) => log.approvalStatus === "draft") ?? [];
+  const draftBcpCount = draftLogs.length;
+
+  const handleDeleteDraft = async (id: string) => {
+    try {
+      await removeLog({ logId: id as Doc<"bcpLogs">["_id"] });
+      toast.success("임시저장 파일이 삭제되었습니다.");
+    } catch {
+      toast.error("임시저장 삭제 중 오류가 발생했습니다.");
+    }
+  };
 
   const filteredLogs =
     logs?.filter((log) => {
@@ -88,12 +105,36 @@ export default function BcpPage() {
           </div>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-center">
-          <Button onClick={() => setAddOpen(true)}>
+          <Button
+            onClick={() => {
+              setEditingDraft(undefined);
+              setAddOpen(true);
+            }}
+          >
             <Plus className="w-4 h-4 mr-2" />
             기록 추가
           </Button>
         </div>
       </motion.div>
+
+      <DraftQuickBanner
+        items={draftLogs.map((draft) => ({
+          id: draft._id,
+          title: draft.topic || "(코칭 주제 미입력 — 임시저장 일지)",
+          subtitle: `역할: ${draft.myRole === "coach" ? "코치" : "고객"}`,
+          meta: `실습 날짜: ${draft.sessionDate || "미지정"}`,
+        }))}
+        activeTab={activeTab}
+        onViewDraftTab={() => setActiveTab("draft")}
+        onResume={(id) => {
+          const target = draftLogs.find((d) => d._id === id);
+          if (target) {
+            setEditingDraft(target);
+            setAddOpen(true);
+          }
+        }}
+        onDelete={handleDeleteDraft}
+      />
 
       {/* Stats */}
       <motion.div
@@ -205,7 +246,14 @@ export default function BcpPage() {
         </Tabs>
       </motion.div>
 
-      <BcpForm open={addOpen} onOpenChange={setAddOpen} />
+      <BcpForm
+        open={addOpen}
+        onOpenChange={(open) => {
+          setAddOpen(open);
+          if (!open) setEditingDraft(undefined);
+        }}
+        editLog={editingDraft}
+      />
     </div>
   );
 }

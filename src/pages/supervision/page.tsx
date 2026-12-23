@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { motion } from "motion/react";
+import { toast } from "sonner";
 import {
   Plus,
   ClipboardList,
@@ -11,6 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import { api } from "@/convex/_generated/api.js";
+import type { Doc } from "@/convex/_generated/dataModel.d.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs.tsx";
@@ -23,6 +25,7 @@ import {
   EmptyDescription,
   EmptyContent,
 } from "@/components/ui/empty.tsx";
+import DraftQuickBanner from "@/components/common/draft-quick-banner.tsx";
 import CoachingLogCard from "../coaching-log/_components/coaching-log-card.tsx";
 import SupervisionPracticeDialog from "./_components/supervision-practice-dialog.tsx";
 
@@ -99,11 +102,25 @@ function SvProgressCard({
 
 export default function SupervisionPage() {
   const [addOpen, setAddOpen] = useState(false);
+  const [editingDraft, setEditingDraft] = useState<
+    (Doc<"coachingLogs"> & { evidenceUrl?: string | null }) | undefined
+  >(undefined);
   const [activeTab, setActiveTab] = useState("all");
   const logs = useQuery(api.coaching.getMyLogs);
   const summary = useQuery(api.coaching.getMySummary);
+  const removeLog = useMutation(api.coaching.remove);
 
   const svLogs = logs?.filter((log) => log.coachingType === "sv") ?? [];
+  const draftSvLogs = svLogs.filter((log) => log.approvalStatus === "draft");
+
+  const handleDeleteDraft = async (id: string) => {
+    try {
+      await removeLog({ logId: id as Doc<"coachingLogs">["_id"] });
+      toast.success("임시저장 파일이 삭제되었습니다.");
+    } catch {
+      toast.error("임시저장 삭제 중 오류가 발생했습니다.");
+    }
+  };
 
   const filteredLogs = svLogs.filter((log) => {
     if (activeTab === "all") return true;
@@ -143,7 +160,10 @@ export default function SupervisionPage() {
         </div>
         <div className="flex items-center gap-2 self-start sm:self-center flex-wrap">
           <Button
-            onClick={() => setAddOpen(true)}
+            onClick={() => {
+              setEditingDraft(undefined);
+              setAddOpen(true);
+            }}
             className="bg-purple-600 hover:bg-purple-700 text-white text-xs h-9"
           >
             <Plus className="w-4 h-4 mr-1.5" />
@@ -151,6 +171,25 @@ export default function SupervisionPage() {
           </Button>
         </div>
       </motion.div>
+
+      <DraftQuickBanner
+        items={draftSvLogs.map((draft) => ({
+          id: draft._id,
+          title: draft.topic || "(코칭 주제 미입력 — 임시저장 일지)",
+          subtitle: draft.coacheeInfo ? `고객 역할: ${draft.coacheeInfo}` : "고객 역할 미입력",
+          meta: `실습 날짜: ${draft.coachingDate || "미지정"}`,
+        }))}
+        activeTab={activeTab}
+        onViewDraftTab={() => setActiveTab("draft")}
+        onResume={(id) => {
+          const target = draftSvLogs.find((d) => d._id === id);
+          if (target) {
+            setEditingDraft(target);
+            setAddOpen(true);
+          }
+        }}
+        onDelete={handleDeleteDraft}
+      />
 
       {/* Stats */}
       <motion.div
@@ -282,7 +321,14 @@ export default function SupervisionPage() {
         </Tabs>
       </motion.div>
 
-      <SupervisionPracticeDialog open={addOpen} onOpenChange={setAddOpen} />
+      <SupervisionPracticeDialog
+        open={addOpen}
+        onOpenChange={(open) => {
+          setAddOpen(open);
+          if (!open) setEditingDraft(undefined);
+        }}
+        editingLog={editingDraft}
+      />
     </div>
   );
 }
