@@ -249,6 +249,35 @@ export const approve = mutation({
   },
 });
 
+export const batchApprove = mutation({
+  args: { logIds: v.array(v.id("bcpLogs")) },
+  handler: async (ctx, args) => {
+    const reviewer = await requireRole(ctx, ["admin", "senior_coach"]);
+    let approvedCount = 0;
+
+    for (const logId of args.logIds) {
+      const log = await ctx.db.get(logId);
+      if (!log || log.approvalStatus !== "pending") continue;
+
+      await ctx.db.patch(logId, {
+        approvalStatus: "approved",
+        rejectionReason: undefined,
+        reviewedBy: reviewer._id,
+      });
+      await insertNotification(ctx, {
+        userId: log.userId,
+        type: "bcp_approved",
+        title: "BCP 버디코칭 기록 승인",
+        message: `"${log.topic}" BCP 기록이 승인되었습니다.`,
+        relatedId: logId,
+      });
+      approvedCount += 1;
+    }
+
+    return { approvedCount };
+  },
+});
+
 export const reject = mutation({
   args: {
     logId: v.id("bcpLogs"),

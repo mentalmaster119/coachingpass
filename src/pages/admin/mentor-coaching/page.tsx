@@ -28,6 +28,8 @@ import {
   EmptyDescription,
 } from "@/components/ui/empty.tsx";
 import { toast } from "sonner";
+import { Checkbox } from "@/components/ui/checkbox.tsx";
+import { useCurrentUser } from "@/hooks/use-current-user.ts";
 import { cn } from "@/lib/utils.ts";
 
 type PendingLog = Doc<"mentorCoachingLogs"> & {
@@ -111,9 +113,15 @@ function RejectDialog({
 function PendingLogCard({
   log,
   onReject,
+  selectable,
+  selected,
+  onToggleSelect,
 }: {
   log: PendingLog;
   onReject: (log: PendingLog) => void;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (id: PendingLog["_id"]) => void;
 }) {
   const [isApproving, setIsApproving] = useState(false);
   const [isApproved, setIsApproved] = useState(false);
@@ -135,10 +143,21 @@ function PendingLogCard({
   };
 
   return (
-    <Card className="shadow-sm">
+    <Card className={cn("shadow-sm transition-shadow", selected && "ring-2 ring-primary/50 border-primary/40")}>
       <CardContent className="pt-4 pb-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-          <div className="flex-1 min-w-0 space-y-2">
+          <div className="flex items-start gap-2.5 flex-1 min-w-0">
+            {selectable && !isApproved && (
+              <div className="pt-1">
+                <Checkbox
+                  checked={!!selected}
+                  onCheckedChange={() => onToggleSelect?.(log._id)}
+                  aria-label={`${log.userName} 멘토코칭 기록 선택`}
+                  className="cursor-pointer"
+                />
+              </div>
+            )}
+            <div className="flex-1 min-w-0 space-y-2">
             {/* Trainee info */}
             <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center text-primary text-xs font-bold flex-shrink-0">
@@ -241,6 +260,7 @@ function PendingLogCard({
               </div>
             )}
           </div>
+          </div>
 
           {/* Actions */}
           <div className="flex items-center gap-2 flex-shrink-0">
@@ -276,9 +296,46 @@ function PendingLogCard({
 }
 
 export default function AdminMentorCoachingPage() {
+  const { user } = useCurrentUser();
+  const canApprove = user?.role === "admin" || user?.role === "senior_coach";
   const logs = useQuery(api.mentorCoaching.getPendingLogs);
+  const batchApprove = useMutation(api.mentorCoaching.batchApprove);
   const [rejectTarget, setRejectTarget] = useState<PendingLog | null>(null);
+  const [selectedIds, setSelectedIds] = useState<PendingLog["_id"][]>([]);
+  const [isBatchApproving, setIsBatchApproving] = useState(false);
   const isLoading = logs === undefined;
+
+  const logIds = (logs ?? []).map((l) => l._id);
+  const activeSelectedIds = selectedIds.filter((id) => logIds.includes(id));
+  const allSelected = logIds.length > 0 && activeSelectedIds.length === logIds.length;
+
+  const toggleSelect = (id: PendingLog["_id"]) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(logIds);
+    }
+  };
+
+  const handleBatchApprove = async () => {
+    if (activeSelectedIds.length === 0) return;
+    setIsBatchApproving(true);
+    try {
+      const result = await batchApprove({ logIds: activeSelectedIds });
+      setSelectedIds([]);
+      toast.success(`${result.approvedCount}건의 멘토코칭 기록을 일괄 승인했습니다.`);
+    } catch {
+      toast.error("일괄 승인 중 오류가 발생했습니다.");
+    } finally {
+      setIsBatchApproving(false);
+    }
+  };
 
   return (
     <div className="p-6 md:p-8 max-w-3xl mx-auto space-y-6">
@@ -321,13 +378,42 @@ export default function AdminMentorCoachingPage() {
             </EmptyHeader>
           </Empty>
         ) : (
-          logs.map((log) => (
-            <PendingLogCard
-              key={log._id}
-              log={log}
-              onReject={(l: PendingLog) => setRejectTarget(l)}
-            />
-          ))
+          <>
+            {canApprove && logs.length > 0 && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 flex-wrap">
+                <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer select-none">
+                  <Checkbox
+                    checked={allSelected}
+                    onCheckedChange={toggleSelectAll}
+                  />
+                  <span>
+                    검토 대기 전체 선택 ({activeSelectedIds.length}/{logs.length}건)
+                  </span>
+                </label>
+                <Button
+                  size="sm"
+                  disabled={activeSelectedIds.length === 0 || isBatchApproving}
+                  onClick={handleBatchApprove}
+                  className="h-8 bg-green-600 hover:bg-green-700 text-white text-xs cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5 mr-1" />
+                  {isBatchApproving
+                    ? "일괄 승인 중..."
+                    : `선택한 ${activeSelectedIds.length}건 일괄 승인`}
+                </Button>
+              </div>
+            )}
+            {logs.map((log) => (
+              <PendingLogCard
+                key={log._id}
+                log={log}
+                selectable={canApprove}
+                selected={activeSelectedIds.includes(log._id)}
+                onToggleSelect={toggleSelect}
+                onReject={(l: PendingLog) => setRejectTarget(l)}
+              />
+            ))}
+          </>
         )}
       </motion.div>
 

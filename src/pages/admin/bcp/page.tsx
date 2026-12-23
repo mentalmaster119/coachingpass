@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { motion } from "motion/react";
-import { Users, CheckCircle, Clock, AlertCircle } from "lucide-react";
+import { Users, CheckCircle, Clock, AlertCircle, Check } from "lucide-react";
 import { api } from "@/convex/_generated/api.js";
 import type { Doc } from "@/convex/_generated/dataModel.d.ts";
+import { Button } from "@/components/ui/button.tsx";
+import { Checkbox } from "@/components/ui/checkbox.tsx";
 import { Card, CardContent } from "@/components/ui/card.tsx";
+import { useCurrentUser } from "@/hooks/use-current-user.ts";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs.tsx";
 import {
@@ -44,10 +47,15 @@ function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string
 }
 
 export default function AdminBcpPage() {
+  const { user } = useCurrentUser();
+  const canApprove = user?.role === "admin" || user?.role === "senior_coach";
   const [activeTab, setActiveTab] = useState("pending");
+  const [selectedIds, setSelectedIds] = useState<BcpLog["_id"][]>([]);
+  const [isBatchApproving, setIsBatchApproving] = useState(false);
   const logs = useQuery(api.bcp.getAllLogs, {}) as BcpLog[] | undefined;
 
   const approveLog = useMutation(api.bcp.approve);
+  const batchApproveLogs = useMutation(api.bcp.batchApprove);
   const rejectLog = useMutation(api.bcp.reject);
 
   const filteredLogs =
@@ -55,6 +63,41 @@ export default function AdminBcpPage() {
       if (activeTab === "all") return true;
       return l.approvalStatus === activeTab;
     }) ?? [];
+
+  const pendingFilteredIds = filteredLogs
+    .filter((l) => l.approvalStatus === "pending")
+    .map((l) => l._id);
+  const selectedPendingIds = selectedIds.filter((id) => pendingFilteredIds.includes(id));
+  const allPendingSelected =
+    pendingFilteredIds.length > 0 && selectedPendingIds.length === pendingFilteredIds.length;
+
+  const toggleSelect = (id: BcpLog["_id"]) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (allPendingSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(pendingFilteredIds);
+    }
+  };
+
+  const handleBatchApprove = async () => {
+    if (selectedPendingIds.length === 0) return;
+    setIsBatchApproving(true);
+    try {
+      const result = await batchApproveLogs({ logIds: selectedPendingIds });
+      setSelectedIds([]);
+      toast.success(`${result.approvedCount}건의 BCP 기록을 일괄 승인했습니다.`);
+    } catch {
+      toast.error("일괄 승인 중 오류가 발생했습니다.");
+    } finally {
+      setIsBatchApproving(false);
+    }
+  };
 
   const pendingCount = logs?.filter((l) => l.approvalStatus === "pending").length ?? 0;
   const approvedCount = logs?.filter((l) => l.approvalStatus === "approved").length ?? 0;
@@ -146,14 +189,51 @@ export default function AdminBcpPage() {
               </Empty>
             ) : (
               <div className="space-y-3">
+                {canApprove && pendingFilteredIds.length > 0 && (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 flex-wrap">
+                    <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer select-none">
+                      <Checkbox
+                        checked={allPendingSelected}
+                        onCheckedChange={toggleSelectAll}
+                      />
+                      <span>
+                        검토 대기 전체 선택 ({selectedPendingIds.length}/{pendingFilteredIds.length}건)
+                      </span>
+                    </label>
+                    <Button
+                      size="sm"
+                      disabled={selectedPendingIds.length === 0 || isBatchApproving}
+                      onClick={handleBatchApprove}
+                      className="h-8 bg-green-600 hover:bg-green-700 text-white text-xs cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5 mr-1" />
+                      {isBatchApproving
+                        ? "일괄 승인 중..."
+                        : `선택한 ${selectedPendingIds.length}건 일괄 승인`}
+                    </Button>
+                  </div>
+                )}
                 {filteredLogs.map((log) => (
-                  <BcpLogCard
-                    key={log._id}
-                    log={log}
-                    isAdmin
-                    onApprove={handleApprove}
-                    onReject={handleReject}
-                  />
+                  <div key={log._id} className="flex items-start gap-2.5">
+                    {canApprove && log.approvalStatus === "pending" && (
+                      <div className="pt-4">
+                        <Checkbox
+                          checked={selectedPendingIds.includes(log._id)}
+                          onCheckedChange={() => toggleSelect(log._id)}
+                          aria-label={`${log.userName} BCP 기록 선택`}
+                          className="cursor-pointer"
+                        />
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <BcpLogCard
+                        log={log}
+                        isAdmin
+                        onApprove={handleApprove}
+                        onReject={handleReject}
+                      />
+                    </div>
+                  </div>
                 ))}
               </div>
             )}

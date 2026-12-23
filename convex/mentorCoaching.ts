@@ -329,6 +329,36 @@ export const approve = mutation({
   },
 });
 
+export const batchApprove = mutation({
+  args: { logIds: v.array(v.id("mentorCoachingLogs")) },
+  handler: async (ctx, args) => {
+    const reviewer = await requireRole(ctx, ["admin", "senior_coach"]);
+    let approvedCount = 0;
+
+    for (const logId of args.logIds) {
+      const log = await ctx.db.get(logId);
+      if (!log || log.approvalStatus !== "pending") continue;
+
+      await ctx.db.patch(logId, {
+        approvalStatus: "approved",
+        rejectionReason: undefined,
+        reviewedBy: reviewer._id,
+      });
+      const typeLabel = log.sessionType === "mentor_coaching" ? "개인 수퍼비전" : "그룹 수퍼비전";
+      await insertNotification(ctx, {
+        userId: log.userId,
+        type: "mentor_coaching_approved",
+        title: `${typeLabel} 기록 승인`,
+        message: `"${log.topic}" ${typeLabel} 기록이 승인되었습니다.`,
+        relatedId: logId,
+      });
+      approvedCount += 1;
+    }
+
+    return { approvedCount };
+  },
+});
+
 export const reject = mutation({
   args: {
     logId: v.id("mentorCoachingLogs"),
