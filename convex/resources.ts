@@ -180,6 +180,38 @@ type ResourceWithUrl = {
   commentCount: number;
 };
 
+async function enrichResources(
+  ctx: { db: any; storage: any },
+  resources: Array<Omit<ResourceWithUrl, "fileUrl" | "uploaderName" | "commentCount">>,
+): Promise<ResourceWithUrl[]> {
+  const uniqueUploaderIds = Array.from(new Set(resources.map((r) => r.uploadedBy)));
+  const uploaderEntries = await Promise.all(
+    uniqueUploaderIds.map(async (id) => {
+      const user = await ctx.db.get(id);
+      return [id, user?.name ?? "관리자"] as const;
+    }),
+  );
+  const uploaderNameMap = new Map(uploaderEntries);
+
+  return await Promise.all(
+    resources.map(async (resource) => {
+      const [fileUrl, comments] = await Promise.all([
+        ctx.storage.getUrl(resource.fileStorageId),
+        ctx.db
+          .query("resourceComments")
+          .withIndex("by_resource", (q: any) => q.eq("resourceId", resource._id))
+          .collect(),
+      ]);
+      return {
+        ...resource,
+        fileUrl,
+        uploaderName: uploaderNameMap.get(resource.uploadedBy) ?? "관리자",
+        commentCount: comments.length,
+      };
+    }),
+  );
+}
+
 export const listPublished = query({
   args: {
     category: v.optional(
@@ -207,22 +239,7 @@ export const listPublished = query({
       : resources
     ).sort((a, b) => b._creationTime - a._creationTime);
 
-    return await Promise.all(
-      filtered.map(async (resource) => {
-        const fileUrl = await ctx.storage.getUrl(resource.fileStorageId);
-        const uploader = await ctx.db.get(resource.uploadedBy);
-        const comments = await ctx.db
-          .query("resourceComments")
-          .withIndex("by_resource", (q) => q.eq("resourceId", resource._id))
-          .collect();
-        return {
-          ...resource,
-          fileUrl,
-          uploaderName: uploader?.name ?? "관리자",
-          commentCount: comments.length,
-        };
-      }),
-    );
+    return await enrichResources(ctx, filtered);
   },
 });
 
@@ -241,22 +258,7 @@ export const listAll = query({
     const resources = (await ctx.db.query("resources").order("desc").collect()).sort(
       (a, b) => b._creationTime - a._creationTime,
     );
-    return await Promise.all(
-      resources.map(async (resource) => {
-        const fileUrl = await ctx.storage.getUrl(resource.fileStorageId);
-        const uploader = await ctx.db.get(resource.uploadedBy);
-        const comments = await ctx.db
-          .query("resourceComments")
-          .withIndex("by_resource", (q) => q.eq("resourceId", resource._id))
-          .collect();
-        return {
-          ...resource,
-          fileUrl,
-          uploaderName: uploader?.name ?? "관리자",
-          commentCount: comments.length,
-        };
-      }),
-    );
+    return await enrichResources(ctx, resources);
   },
 });
 

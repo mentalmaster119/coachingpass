@@ -21,24 +21,43 @@ export function useServiceWorker() {
       return;
     }
 
-    const showUpdateToast = () => {
+    let activeRegistration: ServiceWorkerRegistration | null = null;
+    let refreshing = false;
+
+    const handleControllerChange = () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", handleControllerChange);
+
+    const showUpdateToast = (waitingWorker?: ServiceWorker | null) => {
       if (toastShown.current) return;
       toastShown.current = true;
 
       toast("새 버전이 출시되었습니다!", {
         duration: Infinity,
-        action: { label: "새로고침", onClick: () => window.location.reload() },
+        action: {
+          label: "지금 업데이트",
+          onClick: () => {
+            if (waitingWorker) {
+              waitingWorker.postMessage({ type: "SKIP_WAITING" });
+            } else {
+              window.location.reload();
+            }
+          },
+        },
       });
     };
 
     navigator.serviceWorker
       .register("/sw.js")
       .then((registration) => {
-        console.log("Service Worker registered:", registration);
+        activeRegistration = registration;
 
         // Check if update is already waiting
         if (registration.waiting) {
-          showUpdateToast();
+          showUpdateToast(registration.waiting);
           return;
         }
 
@@ -49,11 +68,23 @@ export function useServiceWorker() {
 
           newWorker.addEventListener("statechange", () => {
             if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
-              showUpdateToast();
+              showUpdateToast(registration.waiting ?? newWorker);
             }
           });
         });
       })
       .catch((err) => console.log("Service Worker registration failed:", err));
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible" && activeRegistration) {
+        activeRegistration.update().catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, []);
 }

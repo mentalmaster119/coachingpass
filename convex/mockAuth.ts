@@ -34,26 +34,26 @@ async function getMockIdentity(ctx: any, originalGetUserIdentity: any) {
       }
 
       if (!activeMockUser) {
-        const allUsers = await ctx.db.query("users").collect();
+        const roleUsers = await ctx.db
+          .query("users")
+          .withIndex("by_role", (q: any) => q.eq("role", realUser.activeMockRole))
+          .collect();
 
         if (realUser.activeMockRole === "trainee") {
-          activeMockUser = allUsers.find(
+          activeMockUser = roleUsers.find(
             (user: any) =>
-              user.role === "trainee" &&
-              (user.name?.toLowerCase().includes("chul") ||
-                user.name?.toLowerCase().includes("park") ||
-                user.name?.includes("철수"))
+              user.name?.toLowerCase().includes("chul") ||
+              user.name?.toLowerCase().includes("park") ||
+              user.name?.includes("철수")
           );
         } else if (realUser.activeMockRole === "senior_coach") {
-          activeMockUser = allUsers.find(
-            (user: any) =>
-              user.role === "senior_coach" &&
-              user.email?.toLowerCase().includes("mentalcoach119")
+          activeMockUser = roleUsers.find(
+            (user: any) => user.email?.toLowerCase().includes("mentalcoach119")
           );
         }
 
         if (!activeMockUser) {
-          activeMockUser = allUsers.find((user: any) => user.role === realUser.activeMockRole);
+          activeMockUser = roleUsers[0] ?? null;
         }
       }
 
