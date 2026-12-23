@@ -42,6 +42,9 @@ import {
   EmptyDescription,
 } from "@/components/ui/empty.tsx";
 import { toast } from "sonner";
+import { Checkbox } from "@/components/ui/checkbox.tsx";
+import { useCurrentUser } from "@/hooks/use-current-user.ts";
+import type { Id } from "@/convex/_generated/dataModel.d.ts";
 
 type CoachingLog = Doc<"coachingLogs"> & {
   userName: string;
@@ -453,10 +456,16 @@ function LogCard({
   log,
   onReject,
   onDetail,
+  selectable,
+  selected,
+  onToggleSelect,
 }: {
   log: CoachingLog;
   onReject: (log: CoachingLog) => void;
   onDetail: (log: CoachingLog) => void;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (logId: Id<"coachingLogs">) => void;
 }) {
   const navigate = useNavigate();
   const [isApproving, setIsApproving] = useState(false);
@@ -482,12 +491,20 @@ function LogCard({
   const cfg = STATUS_CONFIG[effectiveStatus];
 
   return (
-    <Card className="shadow-sm hover:shadow-md transition-shadow">
+    <Card className={`shadow-sm hover:shadow-md transition-shadow ${selected ? "ring-2 ring-primary/50 border-primary/40" : ""}`}>
       <CardContent className="pt-4 pb-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div className="flex-1 min-w-0 space-y-2">
             {/* Trainee info + status */}
             <div className="flex items-center gap-2 flex-wrap">
+              {selectable && isPending && (
+                <Checkbox
+                  checked={!!selected}
+                  onCheckedChange={() => onToggleSelect?.(log._id)}
+                  aria-label={`${log.userName} 기록 선택`}
+                  className="mr-0.5 cursor-pointer"
+                />
+              )}
               <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center text-primary text-[11px] font-bold flex-shrink-0">
                 {(log.userName?.[0] ?? "?").toUpperCase()}
               </div>
@@ -594,16 +611,21 @@ function LogCard({
 
 export default function AdminCoachingPage() {
   const navigate = useNavigate();
+  const { user } = useCurrentUser();
+  const canApprove = user?.role === "admin" || user?.role === "senior_coach";
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("pending");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [search, setSearch] = useState("");
   const [rejectTarget, setRejectTarget] = useState<CoachingLog | null>(null);
   const [detailTarget, setDetailTarget] = useState<CoachingLog | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Id<"coachingLogs">[]>([]);
+  const [isBatchApproving, setIsBatchApproving] = useState(false);
 
   const convexStatus = statusFilter === "all" ? undefined : statusFilter;
   const convexType = typeFilter === "all" ? undefined : typeFilter;
 
   const logs = useQuery(api.coaching.getAllLogs, { status: convexStatus, coachingType: convexType });
+  const batchApprove = useMutation(api.coaching.batchApprove);
 
   const filtered = logs?.filter((l) => {
     if (!search.trim()) return true;
@@ -614,6 +636,40 @@ export default function AdminCoachingPage() {
       l.coacheeInfo.toLowerCase().includes(q)
     );
   }) ?? [];
+
+  const pendingFiltered = filtered.filter((l) => l.approvalStatus === "pending");
+  const pendingFilteredIds = pendingFiltered.map((l) => l._id);
+  const selectedPendingIds = selectedIds.filter((id) => pendingFilteredIds.includes(id));
+  const allPendingSelected =
+    pendingFilteredIds.length > 0 && selectedPendingIds.length === pendingFilteredIds.length;
+
+  const toggleSelect = (id: Id<"coachingLogs">) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (allPendingSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(pendingFilteredIds);
+    }
+  };
+
+  const handleBatchApprove = async () => {
+    if (selectedPendingIds.length === 0) return;
+    setIsBatchApproving(true);
+    try {
+      const result = await batchApprove({ logIds: selectedPendingIds });
+      setSelectedIds([]);
+      toast.success(`${result.approvedCount}건의 코칭 기록을 일괄 승인했습니다.`);
+    } catch {
+      toast.error("일괄 승인 중 오류가 발생했습니다.");
+    } finally {
+      setIsBatchApproving(false);
+    }
+  };
 
   const pendingCount = logs === undefined
     ? undefined
@@ -719,6 +775,30 @@ export default function AdminCoachingPage() {
           </TabsList>
 
           <TabsContent value={statusFilter} className="mt-4 space-y-3">
+            {!isLoading && canApprove && pendingFiltered.length > 0 && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 flex-wrap">
+                <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer select-none">
+                  <Checkbox
+                    checked={allPendingSelected}
+                    onCheckedChange={toggleSelectAll}
+                  />
+                  <span>
+                    검토 대기 전체 선택 ({selectedPendingIds.length}/{pendingFiltered.length}건)
+                  </span>
+                </label>
+                <Button
+                  size="sm"
+                  disabled={selectedPendingIds.length === 0 || isBatchApproving}
+                  onClick={handleBatchApprove}
+                  className="h-8 bg-green-600 hover:bg-green-700 text-white text-xs cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5 mr-1" />
+                  {isBatchApproving
+                    ? "일괄 승인 중..."
+                    : `선택한 ${selectedPendingIds.length}건 일괄 승인`}
+                </Button>
+              </div>
+            )}
             {isLoading ? (
               Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-28 w-full rounded-xl" />
@@ -742,6 +822,9 @@ export default function AdminCoachingPage() {
                 <LogCard
                   key={log._id}
                   log={log}
+                  selectable={canApprove}
+                  selected={selectedPendingIds.includes(log._id)}
+                  onToggleSelect={toggleSelect}
                   onReject={(l) => setRejectTarget(l)}
                   onDetail={(l) => setDetailTarget(l)}
                 />
