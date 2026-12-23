@@ -52,6 +52,7 @@ import { api } from "@/convex/_generated/api.js";
 import { usePushNotifications } from "@/hooks/use-push-notifications.ts";
 import PWAInstallBanner from "@/components/pwa/pwa-install-banner.tsx";
 import { ErrorBoundary } from "@/components/ui/error-boundary.tsx";
+import { getRouteRedirect } from "@/lib/route-access.ts";
 import GlobalCommandDialog from "@/components/common/global-command-dialog.tsx";
 
 // Context for admin preview mode (admin viewing as trainee/coach)
@@ -958,64 +959,18 @@ function AppLayoutInner() {
   }, []);
 
   useEffect(() => {
-    if (isLoading) return;
-    if (!user) return;
+    if (isLoading || !user) return;
 
-    if (user.approvalStatus === "pending" || user.approvalStatus === "rejected") {
-      navigate("/pending", { replace: true });
-      return;
-    }
-    if (user.approvalStatus === "approved" && !user.onboardingCompleted) {
-      navigate("/onboarding", { replace: true });
-      return;
-    }
-    const pathname = window.location.pathname;
-    const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
-    const isCoachOnlyRoute = pathname === "/coach" || pathname.startsWith("/coach/");
+    const redirectTo = getRouteRedirect({
+      role: user.role,
+      approvalStatus: user.approvalStatus,
+      onboardingCompleted: user.onboardingCompleted,
+      isPreviewMode,
+      pathname: window.location.pathname,
+    });
 
-    // Trainees cannot access admin or mentor-coach-only (/coach/*) pages
-    if (user.role === "trainee" && (isAdminRoute || isCoachOnlyRoute)) {
-      navigate("/dashboard", { replace: true });
-      return;
-    }
-    // Admin in preview mode should not be on admin pages
-    if ((user.role === "admin" || user.role === "admin3") && isPreviewMode && isAdminRoute) {
-      navigate("/dashboard", { replace: true });
-      return;
-    }
-    // Senior coaches cannot access full admin-only pages
-    if (user.role === "senior_coach" && isAdminRoute) {
-      const allowedCoachAdminPaths = [
-        "/admin/education",
-        "/admin/coaching",
-        "/admin/coaching-analysis",
-        "/admin/coaching-quality",
-        "/admin/bcp",
-        "/admin/mentor-coaching",
-        "/admin/certification",
-        "/admin/feedback",
-        "/admin/resources",
-      ];
-      const isAllowed = allowedCoachAdminPaths.some((p) => pathname.startsWith(p));
-      if (!isAllowed) {
-        navigate("/dashboard", { replace: true });
-        return;
-      }
-    }
-    // Admin3 restricted path checks
-    if (user.role === "admin3") {
-      const allowedAdminPaths = [
-        "/admin/coaching",
-        "/admin/bcp",
-        "/admin/mentor-coaching",
-        "/admin/resources",
-        "/admin/feedback"
-      ];
-      const isPathAllowed = allowedAdminPaths.some((p) => pathname.startsWith(p));
-      if (isAdminRoute && !isPathAllowed) {
-        navigate("/admin/coaching", { replace: true });
-        return;
-      }
+    if (redirectTo) {
+      navigate(redirectTo, { replace: true });
     }
   }, [user, isLoading, navigate, isPreviewMode]);
 

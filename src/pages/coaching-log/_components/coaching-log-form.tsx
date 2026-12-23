@@ -25,6 +25,10 @@ import {
 import { Badge } from "@/components/ui/badge.tsx";
 import { Paperclip, X, Save, Send, ChevronLeft, ChevronRight, Check, AlertTriangle, Trash2, FolderOpen } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
+import {
+  calculateHoursFromTimeRange,
+  convertMinutesInputToHours,
+} from "@/lib/coaching-metrics.ts";
 
 type CoachingLog = Doc<"coachingLogs"> & { evidenceUrl?: string | null };
 
@@ -381,25 +385,17 @@ export default function CoachingLogForm({ open, onOpenChange, editLog, defaultCo
 
   const handleStartTimeChange = (start: string) => {
     setCoachingStartTime(start);
-    if (start && coachingEndTime) {
-      const [sh, sm] = start.split(":").map(Number);
-      const [eh, em] = coachingEndTime.split(":").map(Number);
-      const diff = (eh * 60 + em) - (sh * 60 + sm);
-      if (diff > 0) {
-        setHours(String(Math.round((diff / 60) * 10) / 10));
-      }
+    const calculated = calculateHoursFromTimeRange(start, coachingEndTime);
+    if (calculated !== null) {
+      setHours(String(calculated));
     }
   };
 
   const handleEndTimeChange = (end: string) => {
     setCoachingEndTime(end);
-    if (coachingStartTime && end) {
-      const [sh, sm] = coachingStartTime.split(":").map(Number);
-      const [eh, em] = end.split(":").map(Number);
-      const diff = (eh * 60 + em) - (sh * 60 + sm);
-      if (diff > 0) {
-        setHours(String(Math.round((diff / 60) * 10) / 10));
-      }
+    const calculated = calculateHoursFromTimeRange(coachingStartTime, end);
+    if (calculated !== null) {
+      setHours(String(calculated));
     }
   };
 
@@ -1233,7 +1229,7 @@ export default function CoachingLogForm({ open, onOpenChange, editLog, defaultCo
                   <div className="flex items-center justify-between gap-2 p-2 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-300 text-xs text-amber-800 dark:text-amber-300">
                     <span>
                       ⚠️ 분(분 단위)으로 입력하셨나요? ({hours}분 ={" "}
-                      <strong>{Math.max(0.5, Math.round((parseFloat(hours) / 60) * 10) / 10)}시간</strong>)
+                      <strong>{convertMinutesInputToHours(parseFloat(hours))}시간</strong>)
                     </span>
                     <Button
                       type="button"
@@ -1241,7 +1237,7 @@ export default function CoachingLogForm({ open, onOpenChange, editLog, defaultCo
                       variant="outline"
                       className="h-6 px-2 text-[11px] border-amber-400 bg-white dark:bg-slate-900 cursor-pointer"
                       onClick={() =>
-                        setHours(String(Math.max(0.5, Math.round((parseFloat(hours) / 60) * 10) / 10)))
+                        setHours(String(convertMinutesInputToHours(parseFloat(hours))))
                       }
                     >
                       시간으로 변환

@@ -49,3 +49,14 @@ export async function requireRole(
 export async function requireAdmin(ctx: QueryCtx | MutationCtx) {
   return requireRole(ctx, ["admin"]);
 }
+
+export async function requireWritableUser(
+  ctx: QueryCtx | MutationCtx,
+  message = "열람 전용 계정은 이 작업을 수행할 수 없습니다.",
+) {
+  const user = await getAuthenticatedUser(ctx);
+  if (user.role === "admin3") {
+    throw new ConvexError({ message, code: "FORBIDDEN" });
+  }
+  return user;
+}

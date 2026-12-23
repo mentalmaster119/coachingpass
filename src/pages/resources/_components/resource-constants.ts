@@ -1,6 +1,8 @@
 // Shared constants for resource categories – split from resource-card.tsx
 // to satisfy fast-refresh rules (no non-component exports in component files).
 
+import { isNewResourceWithinDays } from "@/lib/coaching-metrics.ts";
+
 export const CATEGORY_LABELS: Record<string, string> = {
   education: "교육자료",
   form: "양식/서식",
@@ -17,10 +19,8 @@ export const CATEGORY_COLORS: Record<string, string> = {
   other: "bg-muted text-muted-foreground",
 };
 
-const NEW_RESOURCE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-
 export function isNewResource(creationTime: number): boolean {
-  return Date.now() - creationTime <= NEW_RESOURCE_WINDOW_MS;
+  return isNewResourceWithinDays(creationTime);
 }
 
 export function formatResourceDate(creationTime: number): string {

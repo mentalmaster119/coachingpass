@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./mockAuth";
-import { getAuthenticatedUser, requireRole } from "./helpers";
+import { getAuthenticatedUser, requireRole, requireWritableUser } from "./helpers";
 import { insertNotification } from "./notifications";
 
 // ── File storage ──────────────────────────────────────────────────────────────
@@ -40,10 +40,7 @@ const bcpFields = {
 export const create = mutation({
   args: bcpFields,
   handler: async (ctx, args) => {
-    const user = await getAuthenticatedUser(ctx);
-    if (user.role === "admin3") {
-      throw new ConvexError({ message: "열람 전용 계정은 기록을 추가할 수 없습니다.", code: "FORBIDDEN" });
-    }
+    const user = await requireWritableUser(ctx, "열람 전용 계정은 기록을 추가할 수 없습니다.");
     return await ctx.db.insert("bcpLogs", {
       ...args,
       userId: user._id,
@@ -342,10 +339,7 @@ export const saveDraft = mutation({
     ...bcpDraftFields,
   },
   handler: async (ctx, args) => {
-    const user = await getAuthenticatedUser(ctx);
-    if (user.role === "admin3") {
-      throw new ConvexError({ message: "열람 전용 계정은 임시저장할 수 없습니다.", code: "FORBIDDEN" });
-    }
+    const user = await requireWritableUser(ctx, "열람 전용 계정은 임시저장할 수 없습니다.");
     const { logId, ...fields } = args;
 
     if (logId) {

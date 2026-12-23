@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./mockAuth";
-import { getAuthenticatedUser, requireRole } from "./helpers";
+import { getAuthenticatedUser, requireRole, requireWritableUser } from "./helpers";
 import { insertNotification } from "./notifications";
 
 // ── Coach name normalization helper ─────────────────────────────────────────
@@ -54,10 +54,7 @@ export const create = mutation({
     evidenceStorageId: v.optional(v.id("_storage")),
   },
   handler: async (ctx, args) => {
-    const user = await getAuthenticatedUser(ctx);
-    if (user.role === "admin3") {
-      throw new ConvexError({ message: "열람 전용 계정은 기록을 추가할 수 없습니다.", code: "FORBIDDEN" });
-    }
+    const user = await requireWritableUser(ctx, "열람 전용 계정은 기록을 추가할 수 없습니다.");
 
     // 동일 멘토코치에 대해 이미 임시저장(draft) 또는 대기(pending) 중인 기록이 있다면 중복 생성 방지 후 덮어쓰기
     const existingLogs = await ctx.db
@@ -382,10 +379,7 @@ export const saveDraft = mutation({
     ...mentorCoachingDraftFields,
   },
   handler: async (ctx, args) => {
-    const user = await getAuthenticatedUser(ctx);
-    if (user.role === "admin3") {
-      throw new ConvexError({ message: "열람 전용 계정은 임시저장할 수 없습니다.", code: "FORBIDDEN" });
-    }
+    const user = await requireWritableUser(ctx, "열람 전용 계정은 임시저장할 수 없습니다.");
     const { logId, ...fields } = args;
 
     if (logId) {
