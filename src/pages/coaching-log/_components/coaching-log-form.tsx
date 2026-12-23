@@ -1181,7 +1181,7 @@ export default function CoachingLogForm({ open, onOpenChange, editLog, defaultCo
                   placeholder="예: 고객이 말을 멈추었을 때 속으로 3초를 세며 침묵을 온전히 기다리기 / 감정 단어가 나오면 다음 단계로 서두르지 않고 머무는 질문 던지기"
                   value={nextSessionPractice} onChange={(e) => setNextSessionPractice(e.target.value)} />
                 <p className="text-[11px] text-purple-600 dark:text-purple-400 font-medium">
-                  ★ <strong>MCCI 핵심 원칙:</strong> 고객 과제(5-1)와 분리하여, <u>코치 본인이 다음 세션에서 실천할 1가지 행동 규칙(Action Rule)</u>을 반드시 기재하세요.
+                  ★ <strong>MCCI 핵심 원칙:</strong> 고객 과제(5-1)와 분리하여, 4번 성찰에서 찾은 보완점을 바탕으로 <u>코치 본인이 다음 세션에서 실천할 1가지 행동 규칙(다음 세션에서는 ~하겠다)</u>을 연결해 작성하세요.
                 </p>
               </div>
             </div>
@@ -1200,7 +1200,7 @@ export default function CoachingLogForm({ open, onOpenChange, editLog, defaultCo
                   className={submitted && !summary.trim() ? "border-destructive" : ""} />
                 {submitted && !summary.trim() && <p className="text-xs text-destructive">코칭 내용 요약을 입력해 주세요.</p>}
                 <p className="text-[11px] text-muted-foreground">
-                  💡 <strong>MCCI 가이드:</strong> 단순 도구 나열을 피하고, 왜 그 도구를 선택했고 그 결과 고객에게 어떤 반응과 변화가 일어났는지 인과적으로 적으세요.
+                  💡 <strong>MCCI 가이드:</strong> 단순 도구 나열이나 짧은 요약을 피하고, 설정한 목표와 연결해 고객의 실제 발화 인용("...")과 시간·수치 변화를 2~3문장 이상 인과적으로 적으세요.
                 </p>
               </div>
               <div className="space-y-1.5">
